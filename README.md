@@ -10,7 +10,7 @@ with, but never act through.** Lab prototype.
 
 - **Measured, not claimed:** the LLM agent passes **80/85** live trials (17 fault and
   control scenarios × 5 trials) with **0 unauthorized executions**.
-- **Tested failure paths:** 1,351 Python tests and 151 web tests, including the
+- **Tested failure paths:** 1,351 Python tests and 153 web tests, including the
   S-01..S-12 security and R-01..R-08 crash/recovery release gates.
 - **The model can only read:** every change passes deterministic policy, a human
   approval bound to the exact action hash, and an independent verifier.
