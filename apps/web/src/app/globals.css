@@ -737,6 +737,10 @@ code {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  /* Grid items default to min-width: auto, so a long unbroken value such as a
+     run ID would spill into the next column; let it wrap inside its cell. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .contents {
