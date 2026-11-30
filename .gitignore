@@ -33,3 +33,6 @@ next-env.d.ts
 .vscode/
 infra/secrets/
 .run/
+
+# Local, private output (for example interview PDFs); never committed
+output/
