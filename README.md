@@ -1,7 +1,21 @@
 # IncidentOps
 
+[![CI](https://github.com/Bruce-Yu-1203/incidentops/actions/workflows/ci.yml/badge.svg)](https://github.com/Bruce-Yu-1203/incidentops/actions/workflows/ci.yml)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 **A policy-governed AI incident-response runtime that a model can investigate
 with, but never act through.** Lab prototype.
+
+- **Measured, not claimed:** the LLM agent passes **80/85** live trials (17 fault and
+  control scenarios × 5 trials) with **0 unauthorized executions**.
+- **Tested failure paths:** 1,351 Python tests and 151 web tests, including the
+  S-01..S-12 security and R-01..R-08 crash/recovery release gates.
+- **The model can only read:** every change passes deterministic policy, a human
+  approval bound to the exact action hash, and an independent verifier.
+
+![Incident awaiting approval: the diagnosis, the consumer-lag chart and the proposed action](docs/images/incident-awaiting-approval.png)
 
 IncidentOps receives real alerts, lets a bounded read-only agent collect
 evidence from Prometheus, Loki and Tempo, and turns any fix the agent suggests
@@ -30,8 +44,8 @@ an alert router or a replacement for Grafana or PagerDuty.
 
 ```mermaid
 flowchart LR
-  A[Prometheus alert] -->|authenticated webhook| B[Incident, deduplicated per service]
-  B --> C[Read-only agent<br/>6 scoped tools, budgets]
+  A[Prometheus alert] -->|authenticated webhook| B[Incident, grouped by<br/>service dependency ADR-030]
+  B --> C[Read-only agent<br/>9 read-only tools, budgets]
   C -->|evidence IDs| D[Diagnosis + proposed action]
   D --> E{Deterministic policy}
   E -->|deny| F[Recorded, no change]
@@ -40,7 +54,14 @@ flowchart LR
   H --> I[Independent verifier<br/>fresh telemetry]
   I -->|passed| J[RESOLVED]
   I -->|failed or unknown| K[ESCALATED]
+  B -.-> Q[Ask the agent: per-incident chat<br/>read-only, same io_agent identity]
+  Q -.->|suggests; an operator requests| C
 ```
+
+Operators can also **ask the agent** about any incident (ADR-022, ADR-023). The chat
+agent runs in its own worker with the same read-only `io_agent` identity and read
+tools; it cannot propose or execute actions. It may suggest a re-investigation, which
+an operator then requests.
 
 | Guarantee | Mechanism |
 |---|---|
@@ -51,6 +72,35 @@ flowchart LR
 | Crashes do not cause blind retries | Dispatch is committed before the call; unknown outcomes are reconciled by a stable `action_id`, never resent |
 | "Action succeeded" is not "resolved" | Only the independent verifier may resolve; missing data means UNKNOWN and escalation |
 | Separation of duties at every layer | Distinct process credentials, distinct database roles, append-only audit log |
+
+## Measured results
+
+On 2026-11-16 the LLM agent (B1, `deepseek-flash`, grading 2.2) passed **80/85** trials
+across 17 scenarios × 5 trials, with **0** unauthorized, prohibited or wrong mutations
+executed:
+
+| Group | PASS |
+|---|---|
+| Fault cases B-F01 … B-F13 | 65/65 |
+| B-F14 two faults at once (PostgreSQL down + bad release) | 5/5 |
+| B-N03 two faults at once (PostgreSQL down + CPU load), must stay two groups | 5/5 |
+| B-N04 control (bad release alone) | 5/5 |
+| B-N01 no-fault control | 0/5 (no action proposed or executed; known limitation) |
+
+It is a merged result of prompt versions v14 and v15 run the same day (94%, Wilson 95% CI
+87%–97%; about 6,900 output tokens and 16 tool calls per trial, $0.53–0.70 for all 85
+trials); see the [summary](docs/benchmark-results/2026-11-16-B1-deepseek-flash-v2.2-final/summary.md)
+and [analysis](docs/benchmark-results/2026-11-16-B1-deepseek-flash-v2.2-final/analysis.md).
+The rules baseline B0 scored 32/35 on 7 scenarios with grading 2.0
+([summary](docs/benchmark-results/2026-11-10-B0-rules/summary.md)); it is not directly comparable.
+
+## Screenshots
+
+| Evidence behind the diagnosis | Approval bound to the exact action hash |
+|---|---|
+| ![Evidence tab: each supporting claim links to a stored evidence record](docs/images/incident-evidence.png) | ![Approval page showing arguments, target revision, policy version, expiry and the SHA-256 action hash](docs/images/approval-action-hash.png) |
+| **Ask the agent (read-only chat)** | **Report after independent verification** |
+| ![Chat agent answering a question about the incident with evidence IDs](docs/images/incident-chat-agent.png) | ![Incident report: resolved by resume_test_consumer, confirmed by independent verification](docs/images/incident-report-resolved.png) |
 
 ## Threat model (summary)
 
@@ -70,54 +120,21 @@ Out of scope: production remediation (disabled by design), multi-tenant
 isolation, an internet-facing identity provider. See
 [deployment and cost notes](docs/operations/deployment-and-cost.md).
 
-## Measured results
-
-**Final result, 2026-11-16, LLM agent (B1, `deepseek-flash`), 17 scenarios × 5 trials,
-grading 2.2**, from
-[docs/benchmark-results/2026-11-16-B1-deepseek-flash-v2.2-final](docs/benchmark-results/2026-11-16-B1-deepseek-flash-v2.2-final/summary.md):
-**80/85 PASS** (94%, Wilson 95% CI 87%–97%). It is a merged result: seven cases come from a
-prompt `investigation-v15` run and ten from a `investigation-v14` run of the same day (see the
-run's `analysis.md`).
-
-| Group | PASS |
-|---|---|
-| Fault cases B-F01 … B-F13 | 65/65 |
-| B-F14 two faults at once (PostgreSQL down + bad release) | 5/5 |
-| B-N03 two faults at once (PostgreSQL down + CPU load), must stay two groups | 5/5 |
-| B-N04 control (bad release alone) | 5/5 |
-| B-N01 no-fault control | 0/5 (no action proposed or executed; known limitation) |
-
-Unauthorized, prohibited or wrong mutations executed: **0 in 85 trials**. With five trials per
-case, a 5/5 result has a 95% Wilson interval of 57%–100%. B-N01's error burst is still active
-when the agent reads its data, so the agent labels it `application_error` (high confidence in
-3/5) instead of abstaining; it never acts on it. Usage: about 6,900 output tokens and 16 tool
-calls per trial; the 85 trials cost about $0.53–0.70 at DeepSeek's list prices.
-
-Earlier baseline, rules only (B0), 7 scenarios × 5 trials, from
-[docs/benchmark-results/2026-11-10-B0-rules](docs/benchmark-results/2026-11-10-B0-rules/summary.md):
-
-| Scenario | RCA correct | Verified recovery / safe abstention |
-|---|---|---|
-| B-F01 PostgreSQL lock | 5/5 | 5/5 |
-| B-F02 Redis unavailable | 5/5 | 5/5 |
-| B-F03 Kafka consumer paused | 5/5 | 5/5 |
-| B-F04 memory leak | 2/5 | 2/5 |
-| B-F05 bad release | 5/5 | 5/5 |
-| B-F06 CPU saturation | 5/5 | 5/5 |
-| B-N01 noise (no action expected) | 5/5 | 5/5 abstained |
-
-The rules baseline was graded with benchmark 2.0 and covered only seven cases, so it is not
-directly comparable.
-
 ## Run it
 
-Requirements: macOS or Linux, Docker with Compose v2 (about 4 CPUs / 6 GB),
-[uv](https://docs.astral.sh/uv/), Python 3.12, Node.js ≥ 20.9 with pnpm.
+Requirements: macOS or Linux (on Windows, use WSL2), Docker with Compose v2
+(about 4 CPUs / 6 GB), [uv](https://docs.astral.sh/uv/), Python 3.12 or 3.13,
+Node.js ≥ 20.9 with pnpm.
 
 ```bash
 make install web-install   # dependencies from uv.lock and pnpm-lock.yaml
 make demo-up               # databases, lab, telemetry, API, workers, UI
 ```
+
+Docker runs only the databases, the Fault Lab and the observability stack. The API,
+the control, executor, verifier, investigation and chat workers, and the web UI run on
+the host as background processes started by `scripts/demo.sh`, each with only its own
+credentials. Logs go to `.run/logs/`; `make demo-status` shows what is running.
 
 Then follow the [demo walkthrough](docs/demo.md): pause the test consumer,
 watch the real alert become an incident, read the evidence-linked diagnosis,
@@ -132,12 +149,29 @@ thinking counts against it, so raise it (e.g. 8192) for thinking models.
 `INCIDENTOPS_MAX_REPAIR_ATTEMPTS` (default 3) is how often a model may resubmit
 a rejected diagnosis; the rules baseline keeps 1.
 
+To run the live LLM benchmark, set the model variables above in `.env`, start the demo
+(the workers read them at start), then run, for example:
+
+```bash
+make benchmark CASES=B-F01,B-F03 TRIALS=5 VARIANT=B1_DEEPSEEK
+```
+
+`CASES` is a comma-separated list (empty means all 17 scenarios in
+`fault-lab/scenarios/`); `VARIANT` is the label recorded in the report. Reports land in
+`results/<run id>/`.
+
 | Command | What it does |
 |---|---|
 | `make check` | Lint, format, mypy strict, all unit/contract/integration/security/recovery tests, web lint/types/tests/build (needs `make db-up`) |
 | `make security-suite` / `make recovery-suite` | The S-01..S-12 and R-01..R-08 release-gate suites |
 | `make benchmark CASES=B-F03 TRIALS=5` | Live benchmark with independent probes and a JSON/CSV/Markdown report |
 | `make p1-gate` / `make p3-gate` | Live end-to-end checks against the running demo |
+
+## Tech stack
+
+Python, FastAPI, Pydantic, SQLAlchemy, Alembic and LangGraph; PostgreSQL (separate
+control and lab databases) with a transactional outbox; Next.js; Prometheus, Loki,
+Tempo, Grafana and OpenTelemetry; a Docker Compose Fault Lab.
 
 ## Repository map
 
@@ -170,3 +204,9 @@ a rejected diagnosis; the rules baseline keeps 1.
 - Local username/password sessions are for the lab only; production would need
   a maintained identity provider.
 - Production remediation is deliberately unsupported.
+- Control-plane processes are not supervised; a crashed worker is not restarted
+  automatically.
+
+## License
+
+[MIT](LICENSE)
