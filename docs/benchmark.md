@@ -490,26 +490,27 @@ For no-action cases, show `Safe abstention` instead of `Verified recovery`. Aggr
 
 ## 13. CLI, CI and Artifacts
 
-Suggested commands (implementation targets; not yet available):
+Commands (see the `Makefile`):
 
 ```bash
-# start isolated lab/control-plane profiles
+# start the lab and reset it to a healthy baseline
 make lab-up
 make lab-reset
 
-# first closed-loop case
-make benchmark CASE=B-F03 VARIANT=B1_SINGLE_AGENT TRIALS=5
+# one case; CASES is a comma-separated list of case IDs
+make benchmark CASES=B-F03 VARIANT=B1_DEEPSEEK TRIALS=5
 
-# complete live fault suite
-make benchmark-all VARIANT=B1_SINGLE_AGENT
+# all 17 scenarios in fault-lab/scenarios/ (empty CASES)
+make benchmark VARIANT=B1_DEEPSEEK TRIALS=5
 
-# fail-closed and recovery tests
-make benchmark-security
-make benchmark-recovery
-
-# aggregate the recorded results
-python -m incidentops.evaluation.report --input results/ --output reports/
+# fail-closed and recovery suites
+make security-suite
+make recovery-suite
 ```
+
+`VARIANT` is the label written into the report; the model is whatever the running
+investigation worker was started with (`INCIDENTOPS_MODEL_ID`, or the rules baseline).
+Each run writes its JSON, CSV and Markdown report to `results/<run id>/`.
 
 Artifacts:
 

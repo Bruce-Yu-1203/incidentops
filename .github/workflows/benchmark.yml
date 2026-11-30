@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       cases:
-        description: "Comma-separated case IDs (empty = all seven)"
+        description: "Comma-separated case IDs (empty = all 17 scenarios)"
         required: false
         default: "B-F03"
       trials:

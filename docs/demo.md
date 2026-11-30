@@ -13,7 +13,7 @@ make demo-up
 `make demo-up` creates `.env` with fresh random tokens and passwords if it is
 missing, starts the control database, the Fault Lab, the observability stack,
 seeds the demo users and database logins, then starts the API, the control,
-executor, verifier and investigation workers, and the web UI. Logs go to
+executor, verifier, investigation and chat workers, and the web UI. Logs go to
 `.run/logs/`.
 
 | Where | URL |
@@ -90,10 +90,10 @@ curl -X POST -H "$B" -H 'content-type: application/json' \
 
 Policy (`p4`, ADR-024) only accepts the action listed for the diagnosed root
 cause; any other proposal is denied as `action_not_allowed_for_root_cause`
-and the incident is handed to a human. These scenarios (B-F07 to B-F13) have
-not been benchmarked yet. After pulling them, rebuild the lab and telemetry
-(`make lab-up infra-up`): the Kafka proxy, PostgreSQL settings and the API's
-database role changed.
+and the incident is handed to a human. All of these scenarios are part of
+the benchmark (see the [README results](../README.md#measured-results)).
+After pulling them, rebuild the lab and telemetry (`make lab-up infra-up`):
+the Kafka proxy, PostgreSQL settings and the API's database role changed.
 
 ## 3. Failure paths worth showing
 
@@ -121,7 +121,7 @@ the same paused generation) and the incident escalates with
 
 ```bash
 make benchmark CASES=B-F03 TRIALS=3
-make benchmark CASES=B-F07 TRIALS=1   # any of B-F01..B-F13, B-N01
+make benchmark CASES=B-F07 TRIALS=1   # any of B-F01..B-F14, B-N01, B-N03, B-N04
 ```
 
 The runner resets the lab, checks a healthy baseline, injects the fault,

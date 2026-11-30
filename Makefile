@@ -137,7 +137,7 @@ recovery-suite:
 # Live benchmark (benchmark.md §4). Needs lab-up, infra-up, seed-users and the
 # API plus all workers running. Examples:
 #   make benchmark CASES=B-F03 TRIALS=5 VARIANT=B0_RULES
-#   make benchmark TRIALS=1                      # all seven cases
+#   make benchmark TRIALS=1                      # all 17 scenarios
 CASES ?=
 TRIALS ?= 1
 VARIANT ?= B0_RULES
